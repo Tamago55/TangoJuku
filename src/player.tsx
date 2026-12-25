@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import { table, uid, shuffle } from "./core.ts";
-import { play, stop } from "./audio.ts";
+import { play, stop, prepareAudio } from "./audio.ts";
 import {
   Play,
   Pause,
@@ -37,9 +37,24 @@ export function Player({ deck, words, c, change }) {
       save(shuffle(ids, c.random), 0);
     } else save(state.queue, Math.max(0, index + delta));
   }
-  useEffect(() => {
-    if (!playing || !w) return;
-    let timer;
+  const timer = useRef<number>(undefined);
+  const started = useRef(null);
+  function cancel() {
+    clearTimeout(timer.current);
+    started.current = null;
+    stop();
+  }
+  useEffect(() => cancel, []);
+  function setPlayback(on: boolean) {
+    if (on && w) {
+      prepareAudio();
+      if (started.current !== state) beginPlayback();
+    } else cancel();
+    toggle(on);
+  }
+  function beginPlayback() {
+    cancel();
+    started.current = state;
     err("");
     const start = Date.now(),
       langs = [...Array(c.times).fill("de"), "en"];
@@ -56,25 +71,26 @@ export function Player({ deck, words, c, change }) {
           duration: Date.now() - start,
           lap: index === ids.length - 1,
         });
-        timer = setTimeout(() => move(1), 1000 * c.pause);
+        timer.current = window.setTimeout(() => move(1), 1000 * c.pause);
       },
       (m) => {
+        started.current = null;
         err(m);
         toggle(false);
       },
     );
-    return () => {
-      stop();
-      clearTimeout(timer);
-    };
+  }
+  useEffect(() => {
+    if (playing && w && started.current !== state) beginPlayback();
+    if (!playing && started.current) cancel();
   }, [playing, state]);
   useEffect(() => {
     const m = navigator.mediaSession;
     if (!m || !w) return;
     m.metadata = new MediaMetadata({ title: w.german, artist: deck.name });
     for (const [a, f] of Object.entries({
-      play: () => toggle(true),
-      pause: () => toggle(false),
+      play: () => setPlayback(true),
+      pause: () => setPlayback(false),
       nexttrack: () => move(1),
       previoustrack: () => move(-1),
     }))
@@ -120,7 +136,7 @@ export function Player({ deck, words, c, change }) {
         <button
           className="primary"
           aria-label={playing ? "Pause" : "Play"}
-          onClick={() => toggle(!playing)}
+          onClick={() => setPlayback(!playing)}
         >
           {playing ? <Pause /> : <Play />}
         </button>

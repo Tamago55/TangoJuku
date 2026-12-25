@@ -1,3 +1,4 @@
+import { setAudioKeys, prepareAudio } from "./audio.ts";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -100,7 +101,11 @@ function App() {
         deck ? table(k).where("deck").equals(deck.id).toArray() : [],
       ),
     );
+    const assets = deck
+      ? await table("audioAssets").where("deck").equals(deck.id).primaryKeys()
+      : [];
     if (n !== serial.current) return;
+    setAudioKeys(assets as string[]);
     if (deck)
       try {
         localStorage.setItem("TangoJuku.deck", deck.id);
@@ -209,11 +214,13 @@ function App() {
   const { deck, decks, words, cards, logs, listen } = data,
     { counts, fresh, active, due, map, away, today } = metrics;
   function launch(s) {
+    prepareAudio();
     navigator.storage?.persist?.().catch(() => {});
     S(s);
     go("Study");
   }
   function start(mode = "Auto Study", ids?) {
+    prepareAudio();
     return run(async () => {
       const created = await atomic(async () => {
         const get = async (k) =>
@@ -418,7 +425,7 @@ function App() {
             <header>
               <strong>
                 <img src="./crest.svg" />
-                TangoJuku <span className="version">1.0.3</span>
+                TangoJuku <span className="version">1.0.4</span>
               </strong>
               <small>
                 {new Date().toLocaleDateString("en-US", {

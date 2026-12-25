@@ -14,6 +14,17 @@ db.version(1).stores({
   settings: "id",
 });
 export const table = (name: string) => db.table(name);
+// WebKit can reject Blob writes in private storage. Read both formats as Blob.
+table("audioAssets").hook("reading", (record) => {
+  if (!record?.bytes) return record;
+  const { bytes, ...rest } = record;
+  return {
+    ...rest,
+    blob: new Blob([bytes], {
+      type: record.id.endsWith(".mp3") ? "audio/mpeg" : "",
+    }),
+  };
+});
 export const uid = () => crypto.randomUUID();
 export const defaults = {
   id: "preferences",

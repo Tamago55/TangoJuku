@@ -1,3 +1,4 @@
+import { play, stop } from "./audio.ts";
 import { useState, useEffect, useMemo } from "react";
 import { mapRows, saveDeck } from "./files.ts";
 import { table } from "./core.ts";
@@ -82,6 +83,21 @@ export function Import({ p, words, deck, run, finish }) {
 }
 export function Settings({ c, change }) {
   const [voices, V] = useState([]);
+  const [message, report] = useState("");
+  useEffect(() => stop, []);
+  function test(l: string) {
+    report("Playing…");
+    play(
+      { german: "Guten Tag! Wie geht es dir?", english: "Hello! How are you?" },
+      c,
+      [l],
+      () =>
+        report(
+          "Playback ended. If silent, check silent mode, media volume and Bluetooth output.",
+        ),
+      report,
+    );
+  }
   useEffect(() => {
     const update = () => V(window.speechSynthesis?.getVoices() || []);
     update();
@@ -160,6 +176,11 @@ export function Settings({ c, change }) {
         {field("times", "German repetitions", 1, 5)}
         {field("de", "German voice")}
         {field("en", "English voice")}
+        <div className="row">
+          <button onClick={() => test("de")}>Test German</button>
+          <button onClick={() => test("en")}>Test English</button>
+        </div>
+        <small role="status">{message}</small>
         {field("deSpeed", "German speed", 0.5, 2, 0.1)}
         {field("enSpeed", "English speed", 0.5, 2, 0.1)}
         {field("gap", "Language gap (s)", 0, 10, 0.5)}

@@ -107,7 +107,7 @@ export async function saveDeck(p, rows, mode, selected) {
     p.audio.map(async (path) => ({
       id: deck + "/" + path.slice(p.base.length),
       deck,
-      blob: await p.zip.file(path).async("blob"),
+      bytes: await p.zip.file(path).async("arraybuffer"),
     })),
   );
   await atomic(async () => {
@@ -134,9 +134,15 @@ export async function saveDeck(p, rows, mode, selected) {
           order: old.get(w.key)?.order ?? old.size + w.order,
         })),
     );
-    for (const a of assets)
-      if (mode !== "Skip Duplicates" || !(await table("audioAssets").get(a.id)))
-        await table("audioAssets").put(a);
+    if (assets.length) {
+      const audio = table("audioAssets");
+      const existing = new Set(
+        mode === "Skip Duplicates"
+          ? await audio.where("deck").equals(deck).primaryKeys()
+          : [],
+      );
+      await audio.bulkPut(assets.filter((a) => !existing.has(a.id)));
+    }
   });
   return deck;
 }
@@ -220,7 +226,7 @@ export async function inspect(file: Blob) {
     for (const r of data) {
       if (typeof r.id !== "string" || !r.id) throw Error("Invalid ID.");
       if (t.name === "audioAssets") {
-        r.blob = await zip.file(r.asset).async("blob");
+        r.bytes = await zip.file(r.asset).async("arraybuffer");
         delete r.asset;
       }
     }

@@ -14,7 +14,10 @@ export function Study({ initial, words, c, returnToDecks, start }) {
   const job = s.jobs[0],
     read = job?.phase === "initial_learning",
     w = words.get(back ? s.seen.at(-back) : job?.ids[0]);
-  const say = () => play(w, c, ["de"], () => {}, err);
+  const say = () => {
+    err("");
+    play(w, c, ["de"], () => {}, err);
+  };
   useEffect(() => {
     err("");
     time.current = Date.now();
@@ -143,6 +146,7 @@ export function Study({ initial, words, c, returnToDecks, start }) {
             <button aria-label="Play pronunciation" onClick={say}>
               <Volume2 />
             </button>
+            {error && <small aria-live="polite">{error}</small>}
             {(show || read) && <p>{w.english}</p>}
           </div>
           {[
@@ -173,7 +177,7 @@ export function Study({ initial, words, c, returnToDecks, start }) {
           )}
         </>
       )}
-      {error && <small>{error}</small>}
+      {error && !w && <small>{error}</small>}
     </div>
   );
 }
