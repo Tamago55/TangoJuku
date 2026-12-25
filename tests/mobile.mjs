@@ -22,11 +22,30 @@ async function tabs() {
   const box = await nav.boundingBox();
   console.log("tabs", box);
   assert(box.y >= 0 && box.y + box.height <= p.viewportSize().height + 1);
-  for (const name of ["Decks", "Stats", "Settings", "Home"]) await tap(name);
+  for (const name of ["Decks", "Stats", "Settings", "Home"]) {
+    const button = p.getByRole("button", { name, exact: true });
+    const rect = await button.boundingBox();
+    await p.touchscreen.tap(rect.x + rect.width / 2, rect.y + 18);
+    await nav
+      .locator("[aria-current=page]")
+      .filter({ hasText: name })
+      .waitFor();
+    if (name !== "Home")
+      await p.getByRole("heading", { name, exact: true }).waitFor();
+    else assert.equal(await p.locator(".title").count(), 0);
+  }
 }
 try {
   await p.goto(process.argv[2] || "http://127.0.0.1:4173/");
+  await p.getByText("1.0.2", { exact: true }).waitFor();
   await tabs();
+  await p.evaluate(() => {
+    const status = document.createElement("div");
+    status.className = "busy";
+    document.querySelector("main").prepend(status);
+  });
+  await tabs();
+  await p.locator(".busy").evaluate((el) => el.remove());
   const file = async (buffer) => {
     const chooser = p.waitForEvent("filechooser");
     await p.getByLabel("Import Deck ZIP").tap();

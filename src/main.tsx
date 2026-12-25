@@ -5,7 +5,6 @@ import {
   Layers,
   ChartNoAxesColumn,
   Settings2,
-  Upload,
   Headphones,
   RotateCcw,
   ArrowRight,
@@ -67,7 +66,10 @@ function App() {
     const timer = setTimeout(() => setSlow(true), 12000);
     return () => clearTimeout(timer);
   }, [busy]);
+  const running = useRef(false);
   async function run(fn) {
+    if (running.current) return;
+    running.current = true;
     B("Working…");
     err("");
     try {
@@ -75,18 +77,20 @@ function App() {
     } catch (e) {
       err(e.message || "Unable to complete operation.");
     } finally {
+      running.current = false;
       B("");
     }
   }
   async function load(id?, target?) {
     const n = ++serial.current;
+    let selected = id || data?.deck?.id;
+    if (!selected)
+      try {
+        selected = localStorage.getItem("TangoJuku.deck");
+      } catch {}
+    const preferences = await table("settings").get("preferences");
     const decks = await table("decks").toArray(),
-      deck =
-        decks.find(
-          (d) =>
-            d.id ===
-            (id || data?.deck?.id || localStorage.getItem("TangoJuku.deck")),
-        ) || decks[0];
+      deck = decks.find((d) => d.id === selected) || decks[0];
     const [words, cards, logs, sessions, listen] = await Promise.all(
       [
         "words",
@@ -99,7 +103,10 @@ function App() {
       ),
     );
     if (n !== serial.current) return;
-    if (deck) localStorage.setItem("TangoJuku.deck", deck.id);
+    if (deck)
+      try {
+        localStorage.setItem("TangoJuku.deck", deck.id);
+      } catch {}
     set({
       deck,
       decks,
@@ -111,7 +118,7 @@ function App() {
       sessions,
       listen,
     });
-    C({ ...defaults, ...(await table("settings").get("preferences")) });
+    C({ ...defaults, ...preferences });
     if (target) go(target);
   }
   function go(to) {
@@ -268,8 +275,7 @@ function App() {
   function picker(action: "Import" | "Restore") {
     const label = action === "Import" ? "Import Deck ZIP" : "Restore Backup";
     return (
-      <div className={"picker " + (action === "Import" ? "primary" : "")}>
-        {action === "Import" && <Upload />}
+      <div className="picker">
         {label}
         <input
           type="file"
@@ -279,12 +285,13 @@ function App() {
               ? ".zip,application/zip,application/x-zip-compressed,.csv,text/csv"
               : ".zip,application/zip,application/x-zip-compressed"
           }
-          onClick={(e) => {
-            e.currentTarget.value = "";
-          }}
+
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
-            if (file) openFile(file, action);
+            if (file) {
+              openFile(file, action);
+              e.currentTarget.value = "";
+            }
           }}
         />
       </div>
@@ -413,7 +420,7 @@ function App() {
             <header>
               <strong>
                 <img src="./crest.svg" />
-                TangoJuku
+                TangoJuku <span className="version">1.0.2</span>
               </strong>
               <small>
                 {new Date().toLocaleDateString("en-US", {
@@ -686,6 +693,7 @@ function App() {
             {Object.entries(nav).map(([name, Icon]) => (
               <button
                 key={name}
+                aria-current={page === name ? "page" : undefined}
                 className={page === name ? "active" : ""}
                 onClick={() => go(name)}
               >
@@ -700,3 +708,61 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")).render(<App />);
+
+// Opt-in, local-only touch diagnostics for installed WebKit and Safari.
+if (new URLSearchParams(location.search).has("touch")) {
+  const panel = document.createElement("output");
+  panel.style.cssText =
+    "position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);right:6px;z-index:99;background:#151619;color:#72ddb3;padding:6px;font:12px monospace;pointer-events:none";
+  document.body.append(panel);
+  let taps = 0,
+    clicks = 0,
+    target = "-",
+    failure = "";
+  function report() {
+    const tab =
+      document.querySelector("nav [aria-current]")?.textContent || "-";
+    panel.textContent =
+      "Tap " +
+      taps +
+      " · Click " +
+      clicks +
+      " · " +
+      target +
+      " · " +
+      tab +
+      failure;
+  }
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      taps++;
+      target = (e.target as Element).tagName;
+      report();
+    },
+    true,
+  );
+  window.addEventListener(
+    "click",
+    () => {
+      clicks++;
+      report();
+    },
+    true,
+  );
+  window.addEventListener("error", () => {
+    failure = " · Error";
+    report();
+  });
+  window.addEventListener("unhandledrejection", () => {
+    failure = " · Rejected";
+    report();
+  });
+  new MutationObserver(report).observe(document.getElementById("root"), {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["aria-current"],
+  });
+  report();
+}
