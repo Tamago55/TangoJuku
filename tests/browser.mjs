@@ -16,8 +16,9 @@ try {
   await page.screenshot({ path: "/tmp/tango.png" });
   console.log("SW");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-  await click("Import Deck ZIP");
-  await page.locator("input[type=file]").setInputFiles("public/Sample.zip");
+  const picker = page.waitForEvent("filechooser");
+  await page.getByLabel("Import Deck ZIP").click();
+  await (await picker).setFiles("public/Sample.zip");
   await click("Import 5 valid words");
   await click("Start Study");
   await click("Show Answer");

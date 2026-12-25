@@ -142,12 +142,25 @@ svg {
   width: 21px;
   flex-shrink: 0;
 }
+main.shell {
+  padding: 0;
+  display: grid;
+  height: 100vh;
+  height: 100dvh;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+.screen {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: calc(18px + env(safe-area-inset-top, 0px))
+    max(18px, env(safe-area-inset-right, 0px)) 24px
+    max(18px, env(safe-area-inset-left, 0px));
+}
 nav {
-  position: fixed;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(100%, 620px);
+  position: relative;
+  width: 100%;
   background: #151619;
   border-top: 1px solid #303238;
   padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
@@ -283,4 +296,57 @@ main:has(.busy) > :not(.busy) {
 }
 .reduced * {
   transition: none;
+}
+
+.picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  overflow: hidden;
+  border-radius: 13px;
+  font-size: 0.94em;
+  font-weight: 600;
+  margin: 6px 0;
+}
+.picker:not(.primary) {
+  background: #24262b;
+  min-height: 50px;
+  border: 1px solid #303238;
+}
+.picker input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0.01;
+  cursor: pointer;
+  font-size: 16px;
+}
+.picker:focus-within {
+  outline: 2px solid white;
+}
+.paste-toggle {
+  min-height: 44px;
+  background: transparent;
+  color: var(--dim);
+  border: 0;
+  font-size: 0.86em;
+  margin: 0;
+}
+textarea {
+  width: 100%;
+  height: 130px;
+  border: 1px solid #303238;
+  border-radius: 12px;
+  padding: 12px;
+  background: #101113;
+  font-size: 16px;
+}
+nav button {
+  flex: 1;
+  min-width: 0;
 }

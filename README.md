@@ -10,7 +10,7 @@ Open the site online once. On iPhone use Safari → Share → Add to Home Screen
 
 ## Import
 
-Choose Import Deck ZIP. Include one UTF-8 vocabulary.csv and optionally manifest.json (name, deck_id, version, description) and audio/. Map alternate column names in the preview. Quoted commas and newlines are supported.
+Choose Import Deck ZIP to select a ZIP or CSV directly. If the file picker is unavailable, choose Paste CSV instead, paste the header and rows, and tap Preview CSV. For ZIP files, include one UTF-8 vocabulary.csv and optionally manifest.json (name, deck_id, version, description) and audio/. Map alternate column names in the preview. Quoted commas and newlines are supported.
 
 ~~~csv
 id,german,english

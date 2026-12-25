@@ -32,7 +32,10 @@ export async function openZip(file: Blob) {
   return JSZip.loadAsync(data, { checkCRC32: true });
 }
 export async function preview(file: File) {
-  const zip = await openZip(file);
+  if (file.size > 300e6) throw Error("File exceeds 300 MB.");
+  const zip = /\.csv$/i.test(file.name)
+    ? new JSZip().file("vocabulary.csv", await file.text())
+    : await openZip(file);
   const paths = Object.keys(zip.files),
     path =
       paths.find((p) => /(^|\/)vocabulary\.csv$/i.test(p)) ||
@@ -61,7 +64,9 @@ export async function preview(file: File) {
     parsed,
     headers,
     name: String(
-      manifest.name || manifest.deck_name || file.name.replace(/\.zip$/i, ""),
+      manifest.name ||
+        manifest.deck_name ||
+        file.name.replace(/\.(zip|csv)$/i, ""),
     ),
     size: file.size,
   };

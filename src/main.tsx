@@ -55,9 +55,18 @@ function App() {
     [p, P] = useState<any>(),
     [session, S] = useState<any>(),
     [tick, T] = useState(0);
-  const input = useRef<HTMLInputElement>(null),
-    kind = useRef(""),
+  const content = useRef<HTMLDivElement>(null),
     serial = useRef(0);
+  const [paste, setPaste] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), 12000);
+    return () => clearTimeout(timer);
+  }, [busy]);
   async function run(fn) {
     B("Working…");
     err("");
@@ -109,6 +118,8 @@ function App() {
     if (!["Import", "Restore"].includes(to)) P(null);
     err("");
     pageTo(to);
+    setPaste(false);
+    if (content.current) content.current.scrollTop = 0;
     window.scrollTo(0, 0);
   }
   useEffect(() => {
@@ -179,7 +190,17 @@ function App() {
       today: logs.filter((l) => local(l.reviewed_at) === local(now)).length,
     };
   }, [data, c, tick]);
-  if (!data) return <main>{error || busy}</main>;
+  if (!data)
+    return (
+      <main>
+        {error || busy}
+        {(error || slow) && (
+          <button onClick={() => location.reload()}>
+            Retry opening library
+          </button>
+        )}
+      </main>
+    );
   const { deck, decks, words, cards, logs, listen } = data,
     { counts, fresh, active, due, map, away, today } = metrics;
   function launch(s) {
@@ -235,15 +256,75 @@ function App() {
       }
     });
   }
-  function pick(type) {
-    kind.current = type;
-    input.current.click();
+  function openFile(file: File, action: "Import" | "Restore") {
+    run(async () => {
+      B(action === "Import" ? "Reading deck…" : "Checking backup…");
+      const result =
+        action === "Import" ? await preview(file) : await inspect(file);
+      P(result);
+      go(action);
+    });
+  }
+  function picker(action: "Import" | "Restore") {
+    const label = action === "Import" ? "Import Deck ZIP" : "Restore Backup";
+    return (
+      <div className={"picker " + (action === "Import" ? "primary" : "")}>
+        {action === "Import" && <Upload />}
+        {label}
+        <input
+          type="file"
+          aria-label={label}
+          accept={
+            action === "Import"
+              ? ".zip,application/zip,application/x-zip-compressed,.csv,text/csv"
+              : ".zip,application/zip,application/x-zip-compressed"
+          }
+          onClick={(e) => {
+            e.currentTarget.value = "";
+          }}
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            if (file) openFile(file, action);
+          }}
+        />
+      </div>
+    );
   }
   const importButton = (
-    <button className="primary" onClick={() => pick("Import")}>
-      <Upload />
-      Import Deck ZIP
-    </button>
+    <>
+      {picker("Import")}
+      <button
+        className="paste-toggle"
+        aria-expanded={paste}
+        onClick={() => setPaste(!paste)}
+      >
+        {paste ? "Cancel paste" : "Paste CSV instead"}
+      </button>
+      {paste && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = String(
+              new FormData(e.currentTarget).get("csv") || "",
+            ).trim();
+            if (text)
+              openFile(
+                new File([text], "Pasted deck.csv", { type: "text/csv" }),
+                "Import",
+              );
+          }}
+        >
+          <textarea
+            required
+            name="csv"
+            aria-label="CSV text"
+            spellCheck={false}
+            placeholder={"german,english\ndas Haus,house"}
+          />
+          <button>Preview CSV</button>
+        </form>
+      )}
+    </>
   );
   const backupButton = (
     <button
@@ -297,30 +378,19 @@ function App() {
   );
   const home = () => run(() => load(null, "Home"));
   return (
-    <main style={{ fontSize: c.font }} className={c.reduced ? "reduced" : ""}>
-      <input
-        ref={input}
-        hidden
-        type="file"
-        accept=".zip"
-        onChange={(e) => {
-          const file = e.target.files[0];
-          e.target.value = "";
-          if (file)
-            run(async () => {
-              P(
-                kind.current === "Import"
-                  ? await preview(file)
-                  : await inspect(file),
-              );
-              go(kind.current);
-            });
-        }}
-      />
+    <main
+      style={{ fontSize: c.font }}
+      className={
+        (page === "Study" ? "" : "shell ") + (c.reduced ? "reduced" : "")
+      }
+    >
       {busy && (
         <div className="busy" role="status">
           {busy}
           <progress />
+          {slow && (
+            <button onClick={() => location.reload()}>Reload app</button>
+          )}
         </div>
       )}
       {error && (
@@ -339,278 +409,280 @@ function App() {
         />
       ) : (
         <>
-          <header>
-            <strong>
-              <img src="./crest.svg" />
-              TangoJuku
-            </strong>
-            <small>
-              {new Date().toLocaleDateString("en-US", {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-              })}
-            </small>
-          </header>
-          {page !== "Home" && <h2 className="title">{page}</h2>}
-          {deck && ["Home", "Decks", "Stats", "Settings"].includes(page) && (
-            <select
-              aria-label="Current deck"
-              value={deck.id}
-              onChange={(e) => run(() => load(e.target.value))}
-            >
-              {decks.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {["Home", "Decks"].includes(page) &&
-            (!deck ? (
-              <>
-                <section className="welcome">
-                  <img src="./academy.svg" />
-                  <small>GERMAN &nbsp; / &nbsp; ENGLISH</small>
-                  <h2>Start your first deck</h2>
-                  <p>
-                    Bring your German words and English translations in a ZIP
-                    file.
-                  </p>
-                  {importButton}
-                  <a href="./Sample.zip" download>
-                    Download sample deck
-                  </a>
-                </section>
-                <button onClick={() => pick("Restore")}>Restore Backup</button>
-              </>
-            ) : (
-              <>
-                {active.map((s) => (
-                  <button
-                    key={s.id}
-                    className="primary"
-                    onClick={() => launch(s)}
-                  >
-                    Continue Session · {s.mode}
-                    <ArrowRight />
-                  </button>
-                ))}
-                <section>
-                  <small>TODAY’S STUDY</small>
-                  <h2>{today} answers</h2>
-                  <progress
-                    max={words.length}
-                    value={counts["Initial learning complete"]}
-                  />
-                  <div className="grid2">
-                    {Object.entries(counts)
-                      .slice(0, 5)
-                      .map(([k, v]) => (
-                        <div key={k}>
-                          <b>{v}</b>
-                          <small>{k}</small>
-                        </div>
-                      ))}
-                    <div>
-                      <b>{due.length}</b>
-                      <small>Due now</small>
-                    </div>
-                  </div>
-                  <button
-                    className="primary"
-                    disabled={!fresh.length && !due.length}
-                    onClick={() => start()}
-                  >
-                    <BookOpen />
-                    Start Study
-                    <ArrowRight />
-                  </button>
-                  {actions}
-                </section>
-                {c.recovery &&
-                  !!due.length &&
-                  (away >= 2 || due.length >= c.batch) && (
-                    <section>
-                      <h2>Recovery mode</h2>
-                      <p>
-                        {away} days away · {due.length} overdue ·{" "}
-                        {counts["Estimated retention"]} estimated retention
-                      </p>
-                      <p>
-                        High {due.filter((x) => x.r < 0.6).length} · Medium{" "}
-                        {due.filter((x) => x.r >= 0.6 && x.r < 0.85).length} ·
-                        Low {due.filter((x) => x.r >= 0.85).length}
-                      </p>
-                      <button onClick={() => start("Review")}>
-                        Review by priority
-                      </button>
-                    </section>
-                  )}
-                {page === "Decks" && (
-                  <>
-                    {importButton}
-                    <Search
-                      words={words}
-                      start={start}
-                      refresh={() => load()}
-                    />
-                    <section>
-                      <button
-                        onClick={async () => {
-                          const name = prompt("Deck name", deck.name)?.trim();
-                          if (name) {
-                            await table("decks").update(deck.id, { name });
-                            load();
-                          }
-                        }}
-                      >
-                        Rename
-                      </button>
-                      {exportButton}
-                      {learning}
-                      {backupButton}
-                      <button
-                        className="danger"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Delete " +
-                                deck.name +
-                                " and all its history? Save a full backup first.",
-                            )
-                          )
-                            run(async () => {
-                              await atomic(async () => {
-                                for (const t of db.tables)
-                                  if (
-                                    t.name !== "settings" &&
-                                    t.name !== "decks"
-                                  )
-                                    await t
-                                      .where("deck")
-                                      .equals(deck.id)
-                                      .delete();
-                                await table("decks").delete(deck.id);
-                              });
-                              await load();
-                            });
-                        }}
-                      >
-                        Delete deck
-                      </button>
-                    </section>
-                  </>
-                )}
-              </>
-            ))}
-          {page === "Listening" && (
-            <Player deck={deck} words={map} c={c} change={change} />
-          )}
-          {page === "Stats" && (
-            <Stats
-              logs={logs}
-              cards={cards.slice()}
-              listen={listen}
-              counts={counts}
-              words={map}
-            />
-          )}
-          {page === "Import" && (
-            <Import
-              p={p}
-              words={words}
-              deck={deck}
-              run={run}
-              finish={(id) => load(id, "Home")}
-            />
-          )}
-          {page === "Restore" && (
-            <section>
-              <h2>Restore Preview</h2>
-              <p>
-                {p.m.timestamp} · Format {p.m.format} ·{" "}
-                {(p.size / 1024).toFixed(1)} KB
-              </p>
-              <p>
-                {p.m.counts.decks} decks · {p.m.counts.words} words ·{" "}
-                {p.m.counts.reviewLogs} reviews
-              </p>
-              <p>Merge keeps existing records and settings on conflicts.</p>
-              <button
-                className="primary"
-                onClick={() =>
-                  run(async () => {
-                    await restore(p);
-                    await load(null, "Home");
-                  })
-                }
+          <div className="screen" ref={content}>
+            <header>
+              <strong>
+                <img src="./crest.svg" />
+                TangoJuku
+              </strong>
+              <small>
+                {new Date().toLocaleDateString("en-US", {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                })}
+              </small>
+            </header>
+            {page !== "Home" && <h2 className="title">{page}</h2>}
+            {deck && ["Home", "Decks", "Stats", "Settings"].includes(page) && (
+              <select
+                aria-label="Current deck"
+                value={deck.id}
+                onChange={(e) => run(() => load(e.target.value))}
               >
-                Merge with Existing Data
-              </button>
-              {!p.m.partial && (
-                <button
-                  className="danger"
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Delete all current data and replace with this backup?",
-                      )
-                    )
-                      run(async () => {
-                        await restore(p, true);
-                        await load(null, "Home");
-                      });
-                  }}
-                >
-                  Replace All Data
-                </button>
-              )}
-            </section>
-          )}
-          {page === "Settings" && (
-            <>
+                {decks.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {["Home", "Decks"].includes(page) &&
+              (!deck ? (
+                <>
+                  <section className="welcome">
+                    <img src="./academy.svg" />
+                    <small>GERMAN &nbsp; / &nbsp; ENGLISH</small>
+                    <h2>Start your first deck</h2>
+                    <p>
+                      Bring your German words and English translations in a ZIP
+                      file.
+                    </p>
+                    {importButton}
+                    <a href="./Sample.zip" download>
+                      Download sample deck
+                    </a>
+                  </section>
+                  {picker("Restore")}
+                </>
+              ) : (
+                <>
+                  {active.map((s) => (
+                    <button
+                      key={s.id}
+                      className="primary"
+                      onClick={() => launch(s)}
+                    >
+                      Continue Session · {s.mode}
+                      <ArrowRight />
+                    </button>
+                  ))}
+                  <section>
+                    <small>TODAY’S STUDY</small>
+                    <h2>{today} answers</h2>
+                    <progress
+                      max={words.length}
+                      value={counts["Initial learning complete"]}
+                    />
+                    <div className="grid2">
+                      {Object.entries(counts)
+                        .slice(0, 5)
+                        .map(([k, v]) => (
+                          <div key={k}>
+                            <b>{v}</b>
+                            <small>{k}</small>
+                          </div>
+                        ))}
+                      <div>
+                        <b>{due.length}</b>
+                        <small>Due now</small>
+                      </div>
+                    </div>
+                    <button
+                      className="primary"
+                      disabled={!fresh.length && !due.length}
+                      onClick={() => start()}
+                    >
+                      <BookOpen />
+                      Start Study
+                      <ArrowRight />
+                    </button>
+                    {actions}
+                  </section>
+                  {c.recovery &&
+                    !!due.length &&
+                    (away >= 2 || due.length >= c.batch) && (
+                      <section>
+                        <h2>Recovery mode</h2>
+                        <p>
+                          {away} days away · {due.length} overdue ·{" "}
+                          {counts["Estimated retention"]} estimated retention
+                        </p>
+                        <p>
+                          High {due.filter((x) => x.r < 0.6).length} · Medium{" "}
+                          {due.filter((x) => x.r >= 0.6 && x.r < 0.85).length} ·
+                          Low {due.filter((x) => x.r >= 0.85).length}
+                        </p>
+                        <button onClick={() => start("Review")}>
+                          Review by priority
+                        </button>
+                      </section>
+                    )}
+                  {page === "Decks" && (
+                    <>
+                      {importButton}
+                      <Search
+                        words={words}
+                        start={start}
+                        refresh={() => load()}
+                      />
+                      <section>
+                        <button
+                          onClick={async () => {
+                            const name = prompt("Deck name", deck.name)?.trim();
+                            if (name) {
+                              await table("decks").update(deck.id, { name });
+                              load();
+                            }
+                          }}
+                        >
+                          Rename
+                        </button>
+                        {exportButton}
+                        {learning}
+                        {backupButton}
+                        <button
+                          className="danger"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Delete " +
+                                  deck.name +
+                                  " and all its history? Save a full backup first.",
+                              )
+                            )
+                              run(async () => {
+                                await atomic(async () => {
+                                  for (const t of db.tables)
+                                    if (
+                                      t.name !== "settings" &&
+                                      t.name !== "decks"
+                                    )
+                                      await t
+                                        .where("deck")
+                                        .equals(deck.id)
+                                        .delete();
+                                  await table("decks").delete(deck.id);
+                                });
+                                await load();
+                              });
+                          }}
+                        >
+                          Delete deck
+                        </button>
+                      </section>
+                    </>
+                  )}
+                </>
+              ))}
+            {page === "Listening" && (
+              <Player deck={deck} words={map} c={c} change={change} />
+            )}
+            {page === "Stats" && (
+              <Stats
+                logs={logs}
+                cards={cards.slice()}
+                listen={listen}
+                counts={counts}
+                words={map}
+              />
+            )}
+            {page === "Import" && (
+              <Import
+                p={p}
+                words={words}
+                deck={deck}
+                run={run}
+                finish={(id) => load(id, "Home")}
+              />
+            )}
+            {page === "Restore" && (
               <section>
-                <h2>Data</h2>
+                <h2>Restore Preview</h2>
                 <p>
-                  Stored on this device. Back up regularly before clearing
-                  browser data.
+                  {p.m.timestamp} · Format {p.m.format} ·{" "}
+                  {(p.size / 1024).toFixed(1)} KB
                 </p>
-                {importButton}
-                {exportButton}
-                {learning}
-                {backupButton}
+                <p>
+                  {p.m.counts.decks} decks · {p.m.counts.words} words ·{" "}
+                  {p.m.counts.reviewLogs} reviews
+                </p>
+                <p>Merge keeps existing records and settings on conflicts.</p>
                 <button
-                  onClick={() =>
-                    run(async () =>
-                      download(await backup(false), "TangoJuku_NoAudio.zip"),
-                    )
-                  }
-                >
-                  Backup without audio
-                </button>
-                <button onClick={() => pick("Restore")}>Restore Backup</button>
-                <button
+                  className="primary"
                   onClick={() =>
                     run(async () => {
-                      const s = await navigator.storage.estimate();
-                      alert(
-                        Math.round(s.usage / 1e6) +
-                          " MB used · " +
-                          ((await navigator.storage.persist?.())
-                            ? "Persistent storage granted"
-                            : "Persistence unavailable"),
-                      );
+                      await restore(p);
+                      await load(null, "Home");
                     })
                   }
                 >
-                  Manage Storage
+                  Merge with Existing Data
                 </button>
+                {!p.m.partial && (
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "Delete all current data and replace with this backup?",
+                        )
+                      )
+                        run(async () => {
+                          await restore(p, true);
+                          await load(null, "Home");
+                        });
+                    }}
+                  >
+                    Replace All Data
+                  </button>
+                )}
               </section>
-              <Settings c={c} change={change} />
-            </>
-          )}
-          <nav>
+            )}
+            {page === "Settings" && (
+              <>
+                <section>
+                  <h2>Data</h2>
+                  <p>
+                    Stored on this device. Back up regularly before clearing
+                    browser data.
+                  </p>
+                  {importButton}
+                  {exportButton}
+                  {learning}
+                  {backupButton}
+                  <button
+                    onClick={() =>
+                      run(async () =>
+                        download(await backup(false), "TangoJuku_NoAudio.zip"),
+                      )
+                    }
+                  >
+                    Backup without audio
+                  </button>
+                  {picker("Restore")}
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        const s = await navigator.storage.estimate();
+                        alert(
+                          Math.round(s.usage / 1e6) +
+                            " MB used · " +
+                            ((await navigator.storage.persist?.())
+                              ? "Persistent storage granted"
+                              : "Persistence unavailable"),
+                        );
+                      })
+                    }
+                  >
+                    Manage Storage
+                  </button>
+                </section>
+                <Settings c={c} change={change} />
+              </>
+            )}
+          </div>
+          <nav aria-label="Main">
             {Object.entries(nav).map(([name, Icon]) => (
               <button
                 key={name}
