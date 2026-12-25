@@ -425,7 +425,7 @@ function App() {
             <header>
               <strong>
                 <img src="./crest.svg" />
-                TangoJuku <span className="version">1.0.4</span>
+                TangoJuku <span className="version">1.0.5</span>
               </strong>
               <small>
                 {new Date().toLocaleDateString("en-US", {

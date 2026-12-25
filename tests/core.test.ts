@@ -95,3 +95,48 @@ test("ZIP, FSRS, undo, legacy filename, merge, rollback and replacement", async 
   assert.deepEqual(await table("settings").get(defaults.id), defaults);
   await mark(await table("studySessions").get(s.id), true, 200);
 });
+
+test("audio-only replacement preserves words, reviews and schedule", async () => {
+  const p = await preview(
+    new File([readFileSync("public/Sample.zip")], "sample.zip"),
+  );
+  const { rows } = mapRows(p, "german", "english", []);
+  const deck = await saveDeck(p, rows, "Create New Deck", null);
+  const words = await table("words").where("deck").equals(deck).toArray();
+  const session = begin(deck, [words[0].id], []);
+  await table("studySessions").put(session);
+  await mark(session, true, 250);
+  const snapshot = () =>
+    Promise.all(
+      ["words", "cardStates", "reviewLogs", "studySessions"].map((k) =>
+        table(k).where("deck").equals(deck).toArray(),
+      ),
+    );
+  const before = await snapshot();
+  const path = "audio/01_de.mp3";
+  p.audio.push(path, "audio/unrelated.mp3");
+  p.zip.file(path, "replacement");
+  p.zip.file("audio/unrelated.mp3", "skip");
+  await table("audioAssets").put({
+    id: deck + "/" + path,
+    deck,
+    blob: new Blob(["old"]),
+  });
+  await saveDeck(p, rows, "Update Audio Only", deck);
+  const assets = await table("audioAssets")
+    .where("deck")
+    .equals(deck)
+    .toArray();
+  assert.equal(assets.length, 1);
+  assert.equal(await assets[0].blob.text(), "replacement");
+  assert.deepEqual(await snapshot(), before);
+  await assert.rejects(
+    saveDeck(
+      p,
+      rows.map((r) => ({ ...r, german: "unmatched" })),
+      "Update Audio Only",
+      deck,
+    ),
+    /No matching/,
+  );
+});

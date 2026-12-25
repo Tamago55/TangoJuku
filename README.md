@@ -37,3 +37,9 @@ React views use Dexie and IndexedDB. src/core.ts manages session transitions and
 ## Limits
 
 Web Speech depends on installed voices and may require connectivity. Pausing resumes from the current word. Background playback, media keys, OS installation and locked-screen playback depend on device support and have not been verified on physical phones. Full-scale 50000-word performance is unverified. Session queues are embedded in studySessions. Backups from unrelated schemas require conversion. No previous release was available for migration testing.
+
+## Changing pronunciation
+
+Select the original deck in Decks and import its new ZIP. Choose **Update Audio Only** to replace recordings for matching IDs and unchanged German and English text. Other words and study history stay intact. Skip Duplicates keeps existing recordings. For a first import choose Create New Deck.
+
+Settings → Listening → Prefer device voices switches both study and listening to system speech first. Leave this off to hear ZIP audio. Test German and Test English always preview the system voices.

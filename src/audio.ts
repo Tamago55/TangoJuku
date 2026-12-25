@@ -176,7 +176,16 @@ export async function play(
         raw["audio_" + field] || "audio/" + raw.id + "_" + l + ".mp3";
       const key = w.deck + "/" + path;
       let played = false;
-      if (keys.has(key)) {
+      if (c.preferSystem && keys.has(key)) {
+        try {
+          await speak(raw["tts_" + field]?.trim() || w[field], l, c, token);
+          played = true;
+        } catch {
+          /* Use the recording if the requested voice is unavailable. */
+        }
+        if (token !== generation) return;
+      }
+      if (!played && keys.has(key)) {
         const asset = await table("audioAssets").get(key);
         if (token !== generation) return;
         if (asset)

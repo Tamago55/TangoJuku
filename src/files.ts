@@ -101,10 +101,43 @@ export function mapRows(p: any, de: string, en: string, existing: any[]) {
   });
   return { rows, errors, duplicates };
 }
+// Match only recordings for unchanged entries. Never attach a recording by row position.
+export function audioUpdates(p, rows, words) {
+  const byKey = new Map<string, any>(words.map((w) => [w.key, w]));
+  const paths = new Set(p.audio);
+  const matched = new Set<string>();
+  for (const row of rows) {
+    const old = byKey.get(row.key);
+    if (!old || old.german !== row.german || old.english !== row.english)
+      continue;
+    for (const [field, code] of [
+      ["german", "de"],
+      ["english", "en"],
+    ]) {
+      const raw = old.raw;
+      if (!raw?.["audio_" + field] && !raw?.id) continue;
+      const path =
+        p.base +
+        (raw["audio_" + field] || "audio/" + raw.id + "_" + code + ".mp3");
+      if (paths.has(path)) matched.add(path);
+    }
+  }
+  return [...matched];
+}
 export async function saveDeck(p, rows, mode, selected) {
   const deck = mode === "Create New Deck" ? uid() : selected;
+  const onlyAudio = mode === "Update Audio Only";
+  const paths = onlyAudio
+    ? audioUpdates(
+        p,
+        rows,
+        await table("words").where("deck").equals(deck).toArray(),
+      )
+    : p.audio;
+  if (onlyAudio && !paths.length)
+    throw Error("No matching recordings. Select the corresponding deck first.");
   const assets = await Promise.all(
-    p.audio.map(async (path) => ({
+    paths.map(async (path) => ({
       id: deck + "/" + path.slice(p.base.length),
       deck,
       bytes: await p.zip.file(path).async("arraybuffer"),
@@ -124,16 +157,21 @@ export async function saveDeck(p, rows, mode, selected) {
         manifest: p.manifest,
       });
     else if (!(await table("decks").get(deck))) throw Error("Select a deck.");
-    await table("words").bulkPut(
-      rows
-        .filter((w) => mode !== "Skip Duplicates" || !old.has(w.key))
-        .map((w) => ({
-          ...w,
-          id: old.get(w.key)?.id || uid(),
-          deck,
-          order: old.get(w.key)?.order ?? old.size + w.order,
-        })),
-    );
+    if (onlyAudio) {
+      const current = new Set(audioUpdates(p, rows, Array.from(old.values())));
+      if (paths.some((path) => !current.has(path)))
+        throw Error("The deck changed. Please try again.");
+    } else
+      await table("words").bulkPut(
+        rows
+          .filter((w) => mode !== "Skip Duplicates" || !old.has(w.key))
+          .map((w) => ({
+            ...w,
+            id: old.get(w.key)?.id || uid(),
+            deck,
+            order: old.get(w.key)?.order ?? old.size + w.order,
+          })),
+      );
     if (assets.length) {
       const audio = table("audioAssets");
       const existing = new Set(

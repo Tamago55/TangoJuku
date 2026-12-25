@@ -1,6 +1,6 @@
 import { play, stop } from "./audio.ts";
 import { useState, useEffect, useMemo } from "react";
-import { mapRows, saveDeck } from "./files.ts";
+import { audioUpdates, mapRows, saveDeck } from "./files.ts";
 import { table } from "./core.ts";
 export function Import({ p, words, deck, run, finish }) {
   const [de, D] = useState(
@@ -16,6 +16,11 @@ export function Import({ p, words, deck, run, finish }) {
   const { rows, errors, duplicates } = useMemo(
     () => mapRows(p, de, en, words),
     [p, de, en, words],
+  );
+  const onlyAudio = mode === "Update Audio Only";
+  const matches = useMemo(
+    () => (deck && p.audio.length ? audioUpdates(p, rows, words).length : 0),
+    [deck, p, rows, words],
   );
   return (
     <section>
@@ -61,22 +66,32 @@ export function Import({ p, words, deck, run, finish }) {
         <option>Create New Deck</option>
         {deck && (
           <>
+            {!!p.audio.length && <option>Update Audio Only</option>}
             <option>Update Existing Deck</option>
             <option>Skip Duplicates</option>
           </>
         )}
       </select>
       {mode !== "Create New Deck" && <p>Target · {deck.name}</p>}
+      {onlyAudio && (
+        <p>
+          {matches
+            ? "Replace matching recordings only. Words and progress stay unchanged."
+            : "No matching recordings. Check the selected deck and word IDs."}
+        </p>
+      )}
       <button
         className="primary"
-        disabled={!rows.length || !name.trim()}
+        disabled={!rows.length || !name.trim() || (onlyAudio && !matches)}
         onClick={() =>
           run(async () =>
             finish(await saveDeck({ ...p, name }, rows, mode, deck?.id)),
           )
         }
       >
-        Import {rows.length} valid words
+        {onlyAudio
+          ? "Update " + matches + " audio files"
+          : "Import " + rows.length + " valid words"}
       </button>
     </section>
   );
@@ -174,6 +189,10 @@ export function Settings({ c, change }) {
         {field("random", "Shuffle")}
         {field("repeat", "Repeat deck")}
         {field("times", "German repetitions", 1, 5)}
+        {field("preferSystem", "Prefer device voices")}
+        <small>
+          Applies to study and listening. Turn off to hear imported audio first.
+        </small>
         {field("de", "German voice")}
         {field("en", "English voice")}
         <div className="row">

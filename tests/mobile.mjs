@@ -41,7 +41,7 @@ async function tabs() {
 }
 try {
   await p.goto(process.argv[2] || "http://127.0.0.1:4173/");
-  await p.getByText("1.0.4", { exact: true }).waitFor();
+  await p.getByText("1.0.5", { exact: true }).waitFor();
   await tabs();
   await p.evaluate(() => {
     const status = document.createElement("div");

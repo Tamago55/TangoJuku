@@ -34,6 +34,7 @@ export const defaults = {
   shuffle: true,
   auto: true,
   speak: true,
+  preferSystem: false,
   retention: 90,
   recovery: true,
   pattern: "German → English → German",
