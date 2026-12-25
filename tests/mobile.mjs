@@ -22,7 +22,13 @@ async function tabs() {
   const box = await nav.boundingBox();
   console.log("tabs", box);
   assert(box.y >= 0 && box.y + box.height <= p.viewportSize().height + 1);
-  for (const name of ["Decks", "Stats", "Settings", "Home"]) {
+  assert.deepEqual(await nav.locator("button").allTextContents(), [
+    "Decks",
+    "Stats",
+    "Settings",
+  ]);
+  assert.equal(await nav.locator("[aria-current=page]").textContent(), "Decks");
+  for (const name of ["Stats", "Settings", "Decks"]) {
     const button = p.getByRole("button", { name, exact: true });
     const rect = await button.boundingBox();
     await p.touchscreen.tap(rect.x + rect.width / 2, rect.y + 18);
@@ -30,14 +36,12 @@ async function tabs() {
       .locator("[aria-current=page]")
       .filter({ hasText: name })
       .waitFor();
-    if (name !== "Home")
-      await p.getByRole("heading", { name, exact: true }).waitFor();
-    else assert.equal(await p.locator(".title").count(), 0);
+    await p.getByRole("heading", { name, exact: true }).waitFor();
   }
 }
 try {
   await p.goto(process.argv[2] || "http://127.0.0.1:4173/");
-  await p.getByText("1.0.2", { exact: true }).waitFor();
+  await p.getByText("1.0.3", { exact: true }).waitFor();
   await tabs();
   await p.evaluate(() => {
     const status = document.createElement("div");
@@ -67,6 +71,9 @@ try {
   );
   await tap("Import 615 valid words");
   await p.getByText("Start Study", { exact: true }).waitFor();
+  await tap("Start Study");
+  await tap("Close");
+  await p.getByRole("heading", { name: "Decks", exact: true }).waitFor();
   await p.reload();
   await p.getByText("Start Study", { exact: true }).waitFor();
   await tabs();

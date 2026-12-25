@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { mark, undo, table } from "./core.ts";
 import { play, stop } from "./audio.ts";
 import { Volume2, Undo2, Check, X } from "lucide-react";
-export function Study({ initial, words, c, home, start }) {
+export function Study({ initial, words, c, returnToDecks, start }) {
   const [s, set] = useState(initial),
     [show, reveal] = useState(false),
     [back, previous] = useState(0),
@@ -76,7 +76,7 @@ export function Study({ initial, words, c, home, start }) {
   return (
     <div className="study">
       <div className="row">
-        <button onClick={home}>Close</button>
+        <button onClick={returnToDecks}>Close</button>
         <button
           disabled={back >= s.seen.length}
           onClick={() => previous(back + 1)}
@@ -125,7 +125,7 @@ export function Study({ initial, words, c, home, start }) {
               Review Mistakes
             </button>
           )}
-          <button onClick={home}>Finish Session</button>
+          <button onClick={returnToDecks}>Finish Session</button>
         </section>
       ) : paused ? (
         <button onClick={() => pause(false)}>

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  House,
   Layers,
   ChartNoAxesColumn,
   Settings2,
@@ -40,13 +39,12 @@ function download(data, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 const nav = {
-  Home: House,
   Decks: Layers,
   Stats: ChartNoAxesColumn,
   Settings: Settings2,
 };
 function App() {
-  const [page, pageTo] = useState("Home"),
+  const [page, pageTo] = useState("Decks"),
     [c, C] = useState(defaults),
     [data, set] = useState<any>(),
     [busy, B] = useState("Opening library…"),
@@ -258,7 +256,7 @@ function App() {
       });
       if (created) launch(created);
       else {
-        await load(null, "Home");
+        await load(null, "Decks");
         throw Error("No more words available right now.");
       }
     });
@@ -383,7 +381,7 @@ function App() {
       </div>
     </>
   );
-  const home = () => run(() => load(null, "Home"));
+  const returnToDecks = () => run(() => load(null, "Decks"));
   return (
     <main
       style={{ fontSize: c.font }}
@@ -412,7 +410,7 @@ function App() {
           c={c}
           words={map}
           start={start}
-          home={home}
+          returnToDecks={returnToDecks}
         />
       ) : (
         <>
@@ -420,7 +418,7 @@ function App() {
             <header>
               <strong>
                 <img src="./crest.svg" />
-                TangoJuku <span className="version">1.0.2</span>
+                TangoJuku <span className="version">1.0.3</span>
               </strong>
               <small>
                 {new Date().toLocaleDateString("en-US", {
@@ -430,8 +428,8 @@ function App() {
                 })}
               </small>
             </header>
-            {page !== "Home" && <h2 className="title">{page}</h2>}
-            {deck && ["Home", "Decks", "Stats", "Settings"].includes(page) && (
+            <h2 className="title">{page}</h2>
+            {deck && ["Decks", "Stats", "Settings"].includes(page) && (
               <select
                 aria-label="Current deck"
                 value={deck.id}
@@ -444,7 +442,7 @@ function App() {
                 ))}
               </select>
             )}
-            {["Home", "Decks"].includes(page) &&
+            {page === "Decks" &&
               (!deck ? (
                 <>
                   <section className="welcome">
@@ -525,61 +523,50 @@ function App() {
                         </button>
                       </section>
                     )}
-                  {page === "Decks" && (
-                    <>
-                      {importButton}
-                      <Search
-                        words={words}
-                        start={start}
-                        refresh={() => load()}
-                      />
-                      <section>
-                        <button
-                          onClick={async () => {
-                            const name = prompt("Deck name", deck.name)?.trim();
-                            if (name) {
-                              await table("decks").update(deck.id, { name });
-                              load();
-                            }
-                          }}
-                        >
-                          Rename
-                        </button>
-                        {exportButton}
-                        {learning}
-                        {backupButton}
-                        <button
-                          className="danger"
-                          onClick={() => {
-                            if (
-                              confirm(
-                                "Delete " +
-                                  deck.name +
-                                  " and all its history? Save a full backup first.",
-                              )
-                            )
-                              run(async () => {
-                                await atomic(async () => {
-                                  for (const t of db.tables)
-                                    if (
-                                      t.name !== "settings" &&
-                                      t.name !== "decks"
-                                    )
-                                      await t
-                                        .where("deck")
-                                        .equals(deck.id)
-                                        .delete();
-                                  await table("decks").delete(deck.id);
-                                });
-                                await load();
-                              });
-                          }}
-                        >
-                          Delete deck
-                        </button>
-                      </section>
-                    </>
-                  )}
+                  {importButton}
+                  <Search words={words} start={start} refresh={() => load()} />
+                  <section>
+                    <button
+                      onClick={async () => {
+                        const name = prompt("Deck name", deck.name)?.trim();
+                        if (name) {
+                          await table("decks").update(deck.id, { name });
+                          load();
+                        }
+                      }}
+                    >
+                      Rename
+                    </button>
+                    {exportButton}
+                    {learning}
+                    {backupButton}
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Delete " +
+                              deck.name +
+                              " and all its history? Save a full backup first.",
+                          )
+                        )
+                          run(async () => {
+                            await atomic(async () => {
+                              for (const t of db.tables)
+                                if (t.name !== "settings" && t.name !== "decks")
+                                  await t
+                                    .where("deck")
+                                    .equals(deck.id)
+                                    .delete();
+                              await table("decks").delete(deck.id);
+                            });
+                            await load();
+                          });
+                      }}
+                    >
+                      Delete deck
+                    </button>
+                  </section>
                 </>
               ))}
             {page === "Listening" && (
@@ -600,7 +587,7 @@ function App() {
                 words={words}
                 deck={deck}
                 run={run}
-                finish={(id) => load(id, "Home")}
+                finish={(id) => load(id, "Decks")}
               />
             )}
             {page === "Restore" && (
@@ -620,7 +607,7 @@ function App() {
                   onClick={() =>
                     run(async () => {
                       await restore(p);
-                      await load(null, "Home");
+                      await load(null, "Decks");
                     })
                   }
                 >
@@ -637,7 +624,7 @@ function App() {
                       )
                         run(async () => {
                           await restore(p, true);
-                          await load(null, "Home");
+                          await load(null, "Decks");
                         });
                     }}
                   >
